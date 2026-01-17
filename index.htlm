@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Retro Horror Mobile - Improved</title>
+<style>
+body { margin:0; overflow:hidden; background:black; font-family:sans-serif;}
+canvas { display:block; }
+#hud { position:absolute; top:10px; left:10px; color:white; font-size:16px; z-index:10;}
+#joystick { position:absolute; bottom:10px; right:10px; width:120px; height:120px; background:rgba(255,255,255,0.2); border-radius:50%; touch-action:none; z-index:10; }
+#joystickKnob { width:60px; height:60px; background:rgba(255,255,255,0.5); border-radius:50%; position:absolute; top:30px; left:30px; }
+</style>
+</head>
+<body>
+<div id="hud">
+  Stamina: <span id="stamina">100</span> | Hunger: <span id="hunger">100</span>
+</div>
+<div id="joystick"><div id="joystickKnob"></div></div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+// ===== Scene & Camera =====
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x111111, 1, 25);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 100);
+camera.position.set(0,1.6,5);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// ===== Lighting =====
+const ambient = new THREE.AmbientLight(0x555555);
+scene.add(ambient);
+const light = new THREE.PointLight(0xffffff, 0.8, 50);
+light.position.set(0,5,0);
+scene.add(light);
+
+// ===== Floor + Walls (Room) =====
+const floor = new THREE.Mesh(new THREE.BoxGeometry(10,0.1,10), new THREE.MeshStandardMaterial({color:0x444444}));
+floor.position.y=0; scene.add(floor);
+const wallMat = new THREE.MeshStandardMaterial({color:0x222222});
+function createWall(x,z,scaleX,scaleY,scaleZ){ const wall=new THREE.Mesh(new THREE.BoxGeometry(scaleX,scaleY,scaleZ),wallMat); wall.position.set(x,scaleY/2,z); scene.add(wall); }
+createWall(0,-5,10,3,0.2); createWall(0,5,10,3,0.2); createWall(-5,0,0.2,3,10); createWall(5,0,0.2,3,10);
+
+// ===== Props (Bed, Fridge, Generator) =====
+function createProp(x,y,z,color,sx,sy,sz){ const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz), new THREE.MeshStandardMaterial({color:color})); m.position.set(x,y,z); scene.add(m); return m; }
+const bed = createProp(-2,0.25,-2,0x884422,2,0.5,1);
+const fridge = createProp(3,1,2,0xaaaaaa,1,2,1);
+const generator = createProp(0,0.5,3,0x2222aa,1,1,1);
+
+// ===== Monster =====
+const monster = new THREE.Mesh(new THREE.BoxGeometry(1,2,1), new THREE.MeshStandardMaterial({color:0x660000}));
+monster.position.set(0,1,-4); scene.add(monster);
+
+// ===== Player Movement =====
+let playerVel=new THREE.Vector3();
+let speed=3,stamina=100,hunger=100;
+let moveDir={x:0,z:0};
+let bobTime=0;
+
+// ===== Joystick =====
+const joy=document.getElementById('joystick');
+const knob=document.getElementById('joystickKnob');
+let touchId=null, joyStart={x:0,y:0};
+joy.addEventListener('touchstart',(e)=>{ e.preventDefault(); touchId=e.changedTouches[0].identifier; joyStart={x:e.changedTouches[0].clientX, y:e.changedTouches[0].clientY}; });
+joy.addEventListener('touchmove',(e)=>{
+  for(let t of e.changedTouches){
+    if(t.identifier!==touchId) continue;
+    let dx=t.clientX - joyStart.x;
+    let dy=t.clientY - joyStart.y;
+    let max=50;
+    dx=Math.max(-max,Math.min(max,dx));
+    dy=Math.max(-max,Math.min(max,dy));
+    knob.style.left=30+dx+'px';
+    knob.style.top=30+dy+'px';
+    moveDir.x=dx/max;
+    moveDir.z=-dy/max;
+  }
+});
+joy.addEventListener('touchend',(e)=>{ for(let t of e.changedTouches){ if(t.identifier!==touchId) continue; touchId=null; moveDir={x:0,z:0}; knob.style.left='30px'; knob.style.top='30px'; } });
+
+// ===== Animate =====
+function animate(){
+  requestAnimationFrame(animate);
+
+  // ===== Move Player =====
+  playerVel.x = moveDir.x * speed * 0.02; 
+  playerVel.z = moveDir.z * speed * 0.02;
+  camera.position.x += playerVel.x; 
+  camera.position.z += playerVel.z;
+
+  // ===== Head bob + Stamina/Hunger =====
+  if(Math.abs(moveDir.x) > 0 || Math.abs(moveDir.z) > 0){
+    bobTime += 0.1;
+    camera.position.y = 1.6 + Math.sin(bobTime)*0.02;
+    stamina = Math.max(0, stamina - 0.05);
+    hunger = Math.max(0, hunger - 0.02);
+  } else {
+    bobTime = 0;
+    camera.position.y = 1.6;
+  }
+
+  // ===== Update HUD =====
+  document.getElementById('stamina').innerText = Math.round(stamina);
+  document.getElementById('hunger').innerText = Math.round(hunger);
+
+  // ===== Monster follow =====
+  const dir = new THREE.Vector3();
+  dir.subVectors(camera.position, monster.position).normalize();
+  monster.position.add(dir.multiplyScalar(0.01));
+  if(monster.position.distanceTo(camera.position) < 1){
+    alert('Monster got you!');
+    location.reload();
+  }
+
+  renderer.render(scene,camera);
+}
+
+animate();
+</script>
+</body>
+</html>
